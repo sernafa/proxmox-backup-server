@@ -1,0 +1,16 @@
+# VCS and CI
+.git
+.github
+.gitignore
+.dockerignore
+
+# Local runtime data
+config/
+data/
+*.log
+
+# Docs and meta (not needed inside the image)
+LICENSE
+README.md
+compose.yml
+VERSION

@@ -1,0 +1,7 @@
+# Local container runtime data
+config/
+data/
+
+# Misc
+*.log
+.DS_Store

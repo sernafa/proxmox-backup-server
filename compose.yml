@@ -1,0 +1,54 @@
+# Example stack for Proxmox Backup Server in Docker.
+#
+#   docker compose up -d --build    # build the image locally and start it
+#
+# To use the image published by CI on GHCR instead of building locally,
+# remove the `build:` line and point `image:` at the published tag.
+services:
+  pbs:
+    image: proxmox-backup-server:local
+    build: .
+
+    hostname: pbs
+    container_name: pbs
+
+    environment:
+      # Password for the 'root@pam' web login. CHANGE THIS.
+      PASSWORD: "changeme"
+      TZ: "UTC"
+      # Datastore auto-created on first boot at /var/lib/proxmox-backup/$DATASTORE.
+      # Set to an empty string to disable auto-creation.
+      DATASTORE: "data"
+      # Pre-hashed password alternative to PASSWORD (chpasswd -e format):
+      # PASSWORD_HASH: "$6$rounds=...$..."
+      # Set to "true" to keep the container alive if a daemon fails early:
+      # DEBUG: "true"
+
+    ports:
+      - "8007:8007"
+
+    volumes:
+      - ./config:/etc/proxmox-backup     # configuration and certificates
+      - ./data:/var/lib/proxmox-backup   # datastores / backup data
+      # Remote NFS share as a datastore, mounted by Docker itself (no extra
+      # container privileges needed). Adapt server/export and uncomment both
+      # this line and the 'volumes:' block at the bottom:
+      # - nfsdata:/var/lib/proxmox-backup/nfs
+
+    tmpfs:
+      - /run
+
+    restart: unless-stopped
+    stop_grace_period: 2m
+
+# Example: NFS datastore mounted by the Docker engine (docker creates the
+# mount on the host, the container just sees a normal directory). Replace
+# addr= and the export path with your server's values, then create the
+# datastore in the PBS UI pointing at /var/lib/proxmox-backup/nfs.
+# volumes:
+#   nfsdata:
+#     driver: local
+#     driver_opts:
+#       type: nfs
+#       o: addr=192.168.1.50,rw,nfsvers=4
+#       device: ":/export/datastore"

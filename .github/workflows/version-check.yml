@@ -1,0 +1,86 @@
+name: Version check
+
+# Periodically compares the pinned PBS version (VERSION file) against the
+# upstream Proxmox package repository. When a new version shows up, the file
+# is bumped, committed and the build workflow is triggered to publish a new
+# image to GHCR.
+
+on:
+  schedule:
+    # Mondays at 04:23 UTC (avoid the top of the hour).
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit the VERSION bump
+  actions: write    # trigger the build workflow
+
+concurrency:
+  group: version-check
+  cancel-in-progress: false
+
+jobs:
+  upstream:
+    name: Detect upstream version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.detect.outputs.version }}
+      changed: ${{ steps.bump.outputs.changed }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Detect latest PBS version upstream
+        id: detect
+        run: |
+          PACKAGES_URL="http://download.proxmox.com/debian/pbs/dists/trixie/pbs-no-subscription/binary-amd64/Packages.gz"
+
+          # NOTE: the package index is sorted lexicographically, so the last
+          # stanza is NOT necessarily the newest version (4.2.9 > 4.2.16 as
+          # text). Collect every version and sort with version semantics.
+          latest="$(curl -fsSL "$PACKAGES_URL" | gunzip | awk -v RS= -v FS='\n' '
+            $1 == "Package: proxmox-backup-server" {
+              for (i = 1; i <= NF; i++)
+                if ($i ~ /^Version: /)
+                  print substr($i, 10)
+            }
+          ' | sort -V | tail -n 1)"
+
+          if [ -z "$latest" ]; then
+            echo "Could not parse upstream package index" >&2
+            exit 1
+          fi
+
+          echo "Latest upstream PBS version: $latest"
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Compare and bump VERSION
+        id: bump
+        run: |
+          latest="${{ steps.detect.outputs.version }}"
+          current="$(tr -d '[:space:]' < VERSION)"
+
+          if [ "$latest" = "$current" ]; then
+            echo "Already up to date ($current)"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          printf '%s\n' "$latest" > VERSION
+
+          git config user.name "pbs-version-bot"
+          git config user.email "pbs-version-bot@users.noreply.github.com"
+          git add VERSION
+          git commit -m "chore(bot): bump PBS version ${current} -> ${latest}"
+          git push
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and publish image
+    needs: upstream
+    if: needs.upstream.outputs.changed == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.upstream.outputs.version }}
+    secrets: inherit
