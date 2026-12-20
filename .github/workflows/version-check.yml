@@ -28,7 +28,7 @@ jobs:
       changed: ${{ steps.bump.outputs.changed }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Detect latest PBS version upstream
         id: detect
