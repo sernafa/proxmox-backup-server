@@ -1,13 +1,11 @@
-# Example stack for Proxmox Backup Server in Docker.
+# Proxmox Backup Server in Docker, using the image published on GHCR.
 #
-#   docker compose up -d --build    # build the image locally and start it
+#   docker compose up -d
 #
-# To use the image published by CI on GHCR instead of building locally,
-# remove the `build:` line and point `image:` at the published tag.
+# Pin a specific release by replacing `latest` with `4.2` or `4.2.16`.
 services:
   pbs:
-    image: proxmox-backup-server:local
-    build: .
+    image: ghcr.io/sernafa/proxmox-backup-server:latest
 
     hostname: pbs
     container_name: pbs
@@ -28,8 +26,12 @@ services:
       - "8007:8007"
 
     volumes:
-      - ./config:/etc/proxmox-backup     # configuration and certificates
-      - ./data:/var/lib/proxmox-backup   # datastores / backup data
+      # Named volumes work on every platform. Do NOT swap these for host bind
+      # mounts on Docker Desktop (macOS/Windows): PBS requires /etc/proxmox-backup
+      # to be owned by the container user and bind mounts there ignore chown.
+      # On a Linux host bind mounts are fine - see the commented block below.
+      - pbs-config:/etc/proxmox-backup     # configuration and certificates
+      - pbs-data:/var/lib/proxmox-backup   # datastores / backup data
       # Remote NFS share as a datastore, mounted by Docker itself (no extra
       # container privileges needed). Adapt server/export and uncomment both
       # this line and the 'volumes:' block at the bottom:
@@ -41,11 +43,19 @@ services:
     restart: unless-stopped
     stop_grace_period: 2m
 
+volumes:
+  pbs-config:
+  pbs-data:
+
+# Host paths instead of named volumes (Linux hosts):
+#   services.pbs.volumes:
+#     - ./config:/etc/proxmox-backup
+#     - ./data:/var/lib/proxmox-backup
+#
 # Example: NFS datastore mounted by the Docker engine (docker creates the
 # mount on the host, the container just sees a normal directory). Replace
 # addr= and the export path with your server's values, then create the
 # datastore in the PBS UI pointing at /var/lib/proxmox-backup/nfs.
-# volumes:
 #   nfsdata:
 #     driver: local
 #     driver_opts:

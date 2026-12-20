@@ -12,5 +12,5 @@ data/
 # Docs and meta (not needed inside the image)
 LICENSE
 README.md
-compose.yml
+docker-compose.yml
 VERSION

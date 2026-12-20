@@ -89,6 +89,14 @@ fi
 install -d -o backup -g backup -m 0700 "$CONFIG_DIR"
 install -d -o backup -g backup -m 0755 "$LIB_DIR" "$LOG_DIR" "$RUN_DIR"
 
+# On Docker Desktop (macOS/Windows), bind mounts accept chown but silently
+# ignore it; PBS refuses to start unless the config dir belongs to 'backup'.
+# Surface an explicit hint instead of letting the API die opaquely.
+if [ "$(stat -c %u "$CONFIG_DIR" 2>/dev/null)" != "$(id -u backup)" ]; then
+    warn "$CONFIG_DIR is not owned by the 'backup' user (owner: $(stat -c %u "$CONFIG_DIR" 2>/dev/null))"
+    warn "if this is a Docker Desktop bind mount, use the named volumes from docker-compose.yml instead"
+fi
+
 # Clear runtime state left over by an unclean stop.
 rm -f "$RUN_DIR"/*.pid "$RUN_DIR"/*.sock /dev/log 2>/dev/null || :
 

@@ -28,22 +28,14 @@ The image provides the full PBS experience: the web UI, the deduplicated chunk s
 ## Quick start (Docker Compose)
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
+
+The bundled [`docker-compose.yml`](docker-compose.yml) pulls the published image from GHCR and uses **named volumes** for persistence, creating a starter datastore named `data` at `/var/lib/proxmox-backup/data`.
 
 Then open `https://localhost:8007` and log in as `root@pam` with the password from `PASSWORD` (default in the image: `root`).
 
-The bundled [`compose.yml`](compose.yml) mounts `./config` and `./data` for persistence and creates a starter datastore named `data` at `/var/lib/proxmox-backup/data`.
-
-### Using the published image
-
-Replace the `image:`/`build:` lines in the compose file with:
-
-```yaml
-image: ghcr.io/sernafa/proxmox-backup-server:latest
-```
-
-(adjust `sernafa` to the GitHub account publishing the package; if the GHCR package is private, authenticate with a classic PAT that has `read:packages`).
+Pin a specific release by replacing `latest` with e.g. `4.2` or `4.2.16`, and update with `docker compose pull && docker compose up -d`. To run a locally built image instead, add `build: .` to the service (see [Building locally](#building-locally)).
 
 ## Docker CLI
 
@@ -118,7 +110,7 @@ Docker performs the mount on the host, so the container needs **no extra privile
 ```yaml
 services:
   pbs:
-    # ... (as in compose.yml)
+    # ... (as in docker-compose.yml)
     volumes:
       - ./config:/etc/proxmox-backup
       - nfsdata:/var/lib/proxmox-backup/nfs
@@ -163,9 +155,12 @@ docker exec -it pbs mount -t nfs4 192.168.1.50:/export/datastore /var/lib/proxmo
 docker build --build-arg VERSION="$(cat VERSION)" -t proxmox-backup-server:local .
 ```
 
+To run the local build through Compose, point the service's `image:` at `proxmox-backup-server:local` and add `build: .`.
+
 ## Troubleshooting
 
-- **`/run is not a tmpfs` warning** — add `--tmpfs /run` (or `tmpfs: [/run]` in compose) so runtime state does not survive restarts.
+- **`/run is not a tmpfs` warning** — add `--tmpfs /run` (or `tmpfs: [/run]` in `docker-compose.yml`) so runtime state does not survive restarts.
+- **`wrong user (0 != 34)` on the config directory** — PBS requires `/etc/proxmox-backup` to be owned by the `backup` user. Docker Desktop bind mounts (macOS/Windows) accept `chown` but silently ignore it; use the named volumes from `docker-compose.yml`. On Linux hosts, bind mounts work — the entrypoint `chown`s them on start.
 - **Backups fail with `EINVAL: Invalid argument`** — only relevant on ARM hosts with 16k page kernels; this image targets amd64.
 - **Forgot the root password** — restart the container with a new `PASSWORD`; it is applied on every start.
 - **Web UI unreachable** — check `docker logs pbs`; the healthcheck probes `https://localhost:8007` inside the container.
