@@ -74,6 +74,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}
+          # Stamp the exact package version (e.g. 4.2.16-2); overrides the
+          # default version label, which would otherwise mirror the `latest`
+          # tag and lose the Debian revision.
+          labels: |
+            org.opencontainers.image.version=${{ steps.ver.outputs.full }}
           tags: |
             type=raw,value=latest
             type=raw,value=${{ steps.ver.outputs.patch }}
