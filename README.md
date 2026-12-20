@@ -59,8 +59,8 @@ docker run -d \
 
 | Variable        | Default | Description                                                                                     |
 | --------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `PASSWORD`      | `root`  | Password for the `root@pam` web login. Set on every start.                                       |
-| `PASSWORD_HASH` | —       | Pre-hashed password (accepted by `chpasswd -e`), overrides `PASSWORD`.                           |
+| `PASSWORD`      | `root`  | Password for the `root@pam` web login. Applied on **first boot only**; persisted in the config volume afterwards. |
+| `PASSWORD_HASH` | —       | Pre-hashed first-boot password (accepted by `chpasswd -e`), overrides `PASSWORD`.                 |
 | `TZ`            | `UTC`   | Container timezone (affects schedules and displayed times).                                      |
 | `DATASTORE`     | `data`  | Name of the datastore auto-created on first boot at `/var/lib/proxmox-backup/$DATASTORE`. Set to empty string to skip. |
 | `DEBUG`         | `false` | `true` keeps the container alive even if the API daemon fails during early startup.              |
@@ -77,6 +77,24 @@ docker run -d \
 | Port  | Purpose                          |
 | ----- | -------------------------------- |
 | `8007`| Web UI + REST API (HTTPS)        |
+
+### Changing the root password
+
+The password is applied on the container's **first boot** and persisted (as a hash) in the configuration volume — restarts and image upgrades never revert it. Change it later from the CLI:
+
+```bash
+docker exec -it pbs pbs-password 'newpassword'   # non-interactive
+docker exec -it pbs pbs-password                 # hidden input, prompted twice
+```
+
+Password changes made in the PBS web UI (User → Change Password) are persisted automatically too. If the configuration volume is wiped, the next boot is treated as a first boot and `PASSWORD`/`PASSWORD_HASH` applies again.
+
+The image ships `bash` plus basic network troubleshooting tools (`ping`, `dig`, `nc`, `traceroute`, `ss`, `curl`, `nfs` client utilities), so most connectivity checks run directly inside the container:
+
+```bash
+docker exec -it pbs bash
+docker exec pbs ping -c 3 192.168.1.50
+```
 
 ## Image tags
 
@@ -162,7 +180,7 @@ To run the local build through Compose, point the service's `image:` at `proxmox
 - **`/run is not a tmpfs` warning** — add `--tmpfs /run` (or `tmpfs: [/run]` in `docker-compose.yml`) so runtime state does not survive restarts.
 - **`wrong user (0 != 34)` on the config directory** — PBS requires `/etc/proxmox-backup` to be owned by the `backup` user. Docker Desktop bind mounts (macOS/Windows) accept `chown` but silently ignore it; use the named volumes from `docker-compose.yml`. On Linux hosts, bind mounts work — the entrypoint `chown`s them on start.
 - **Backups fail with `EINVAL: Invalid argument`** — only relevant on ARM hosts with 16k page kernels; this image targets amd64.
-- **Forgot the root password** — restart the container with a new `PASSWORD`; it is applied on every start.
+- **Forgot the root password** — change it with `docker exec -it pbs pbs-password 'newpassword'`. If the configuration volume was wiped, `PASSWORD` applies again on the next (first) boot.
 - **Web UI unreachable** — check `docker logs pbs`; the healthcheck probes `https://localhost:8007` inside the container.
 
 ## Credits & disclaimer

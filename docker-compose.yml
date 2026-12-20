@@ -11,7 +11,9 @@ services:
     container_name: pbs
 
     environment:
-      # Password for the 'root@pam' web login. CHANGE THIS.
+      # Password for the 'root@pam' web login. Used on FIRST BOOT ONLY and
+      # persisted afterwards; change it later from the CLI with:
+      #   docker exec -it pbs pbs-password 'newpassword'
       PASSWORD: "changeme"
       TZ: "UTC"
       # Datastore auto-created on first boot at /var/lib/proxmox-backup/$DATASTORE.

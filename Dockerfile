@@ -26,14 +26,18 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
+        dnsutils \
         gnupg \
         gosu \
         iproute2 \
+        iputils-ping \
         nano \
+        netcat-openbsd \
         nfs-common \
         procps \
         rsyslog \
         tini \
+        traceroute \
     && rm -rf /var/lib/apt/lists/*
 
 # --- Container shims -----------------------------------------------------------
@@ -90,9 +94,9 @@ RUN rm -f /usr/local/sbin/systemctl
 
 # --- Runtime wiring --------------------------------------------------------------
 COPY docker/rsyslog.conf /etc/rsyslog.conf
-COPY docker/entrypoint.sh docker/maintenance.sh /usr/local/bin/
+COPY docker/entrypoint.sh docker/maintenance.sh docker/pbs-password /usr/local/bin/
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/maintenance.sh \
+RUN chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/maintenance.sh /usr/local/bin/pbs-password \
     && echo "$VERSION" > /etc/pbs-version
 
 ENV PASSWORD="root" \

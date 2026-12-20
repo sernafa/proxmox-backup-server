@@ -19,8 +19,8 @@ LOG_DIR="/var/log/proxmox-backup"
 PORT="8007"
 
 # Environment knobs
-: "${PASSWORD:=root}"       # password for the root@pam web login
-: "${PASSWORD_HASH:=}"      # optional: pre-hashed password (chpasswd -e)
+: "${PASSWORD:=root}"       # root@pam password, applied on FIRST boot only
+: "${PASSWORD_HASH:=}"      # optional: pre-hashed first-boot password (chpasswd -e)
 : "${TZ:=UTC}"              # container timezone
 : "${DATASTORE:=data}"      # default datastore created on first boot ('' disables)
 : "${DEBUG:=false}"         # true: skip aborting on early startup failures
@@ -64,13 +64,31 @@ log "Proxmox Backup Server $(cat /etc/pbs-version 2>/dev/null || echo '?') start
 log "libexec: $LIBEXEC"
 
 # --- root password ----------------------------------------------------------
+# Applied only on the very first boot and persisted (as a hash) inside the
+# configuration volume, so restarts and image upgrades never overwrite it.
+# Afterwards it can be changed from the CLI or the PBS web UI:
+#   docker exec -it pbs pbs-password 'newpassword'
+# The supervision loop keeps the stored hash in sync with UI/API changes.
+SHADOW_STORE="$CONFIG_DIR/.root-shadow"
 
-if [ -n "$PASSWORD_HASH" ]; then
-    printf 'root:%s\n' "$PASSWORD_HASH" | chpasswd -e
+if [ -s "$SHADOW_STORE" ]; then
+    if printf 'root:%s\n' "$(cat "$SHADOW_STORE")" | chpasswd -e; then
+        log "root password restored from configuration volume"
+    else
+        warn "could not restore the stored root password (corrupt $SHADOW_STORE?)"
+    fi
 else
-    printf 'root:%s\n' "$PASSWORD" | chpasswd
+    if [ -n "$PASSWORD_HASH" ]; then
+        printf 'root:%s\n' "$PASSWORD_HASH" | chpasswd -e
+        printf '%s\n' "$PASSWORD_HASH" > "$SHADOW_STORE"
+        log "root password initialized from PASSWORD_HASH (first boot)"
+    else
+        printf 'root:%s\n' "$PASSWORD" | chpasswd
+        awk -F: -v u=root '$1 == u { print $2 }' /etc/shadow > "$SHADOW_STORE"
+        log "root password initialized from PASSWORD (first boot)"
+    fi
+    chmod 600 "$SHADOW_STORE"
 fi
-log "password set for root@pam (web login)"
 
 # --- timezone ----------------------------------------------------------------
 
@@ -220,4 +238,8 @@ while :; do
         /usr/local/bin/maintenance.sh &
         MAINT_PID=$!
     fi
+
+    # Keep the persisted root password hash in sync so password changes made
+    # through the web UI or API survive container recreation.
+    awk -F: -v u=root '$1 == u { print $2 }' /etc/shadow > "$SHADOW_STORE" 2>/dev/null || :
 done
